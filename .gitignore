@@ -1,0 +1,35 @@
+### Maven ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+### Секреты и локальные данные (НЕ коммитить) ###
+.env
+*.env
+!.env.example
+data/
+*.mv.db
+*.trace.db
+uploads/
+*.log
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+### Eclipse / NetBeans / VS Code ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+/nbproject/private/
+.vscode/
+
+### OS ###
+.DS_Store
+Thumbs.db

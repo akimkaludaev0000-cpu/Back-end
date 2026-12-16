@@ -1,0 +1,21 @@
+# Blueprint для Render: New + -> Blueprint -> выбрать репозиторий.
+# Секреты (sync: false) Render спросит при создании, в git они НЕ попадают.
+services:
+  - type: web
+    name: smartbishkek-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DB_URL          # jdbc:postgresql://HOST/DBNAME?sslmode=require
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: H2_CONSOLE
+        value: "false"
+      - key: SHOW_SQL
+        value: "false"
