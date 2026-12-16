@@ -4,6 +4,8 @@ import com.example.demo.dto.CvAnalysisResult;
 import com.example.demo.dto.ReportResult;
 import com.example.demo.dto.VerificationOutcome;
 import com.example.demo.dto.VerifyResult;
+import com.example.demo.dto.YoloDetection;
+import com.example.demo.exception.AiServiceException;
 import com.example.demo.exception.ConflictException;
 import com.example.demo.exception.IncidentNotFoundException;
 import com.example.demo.exception.InvalidIssueException;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Основная бизнес-логика SmartBishkek:
@@ -66,6 +69,7 @@ public class IncidentService {
     );
 
     private final GeminiVisionService vision;
+    private final YoloService yolo;
     private final StorageService storage;
     private final IncidentRepository incidents;
     private final ReportRepository reports;
@@ -75,6 +79,7 @@ public class IncidentService {
 
     public IncidentService(
             GeminiVisionService vision,
+            YoloService yolo,
             StorageService storage,
             IncidentRepository incidents,
             ReportRepository reports,
@@ -83,6 +88,7 @@ public class IncidentService {
             @Value("${app.duplicate-bonus:5}") int duplicateBonus
     ) {
         this.vision = vision;
+        this.yolo = yolo;
         this.storage = storage;
         this.incidents = incidents;
         this.reports = reports;
@@ -103,8 +109,32 @@ public class IncidentService {
         StorageService.StoredImage photo = storage.store(file);
 
         try {
-            // Шаг 2. ИИ-анализ. Если это не городская проблема — отклоняем с понятным текстом
-            CvAnalysisResult cv = vision.analyzeIssue(photo.bytes(), photo.mimeType());
+            // Шаг 2. ИИ-анализ: Gemini и своя модель YOLO работают параллельно.
+            CompletableFuture<List<YoloDetection>> yoloFuture = yolo.detectAsync(photo.bytes(), photo.mimeType());
+            CvAnalysisResult cv = null;
+            AiServiceException geminiError = null;
+            try {
+                cv = vision.analyzeIssue(photo.bytes(), photo.mimeType());
+            } catch (AiServiceException e) {
+                geminiError = e;
+            }
+            List<YoloDetection> detections = yoloFuture.join();
+            boolean yoloPothole = yolo.hasConfidentPothole(detections);
+
+            String aiSource = "gemini";
+            if (cv == null || !cv.isValidIssue()) {
+                if (yoloPothole) {
+                    // Gemini недоступен или не увидел проблему, а YOLO уверенно нашёл яму
+                    cv = yoloOnlyResult(detections);
+                    aiSource = "yolo";
+                } else if (geminiError != null) {
+                    throw geminiError;
+                }
+            } else if (yoloPothole) {
+                aiSource = "gemini+yolo";
+            }
+
+            // Если это не городская проблема — отклоняем с понятным текстом
             if (!cv.isValidIssue()) {
                 throw new InvalidIssueException(
                         "На фото не обнаружена городская проблема. Сфотографируйте яму, мусор, "
@@ -112,10 +142,14 @@ public class IncidentService {
             }
 
             String category = normalizeCategory(cv.category());
+            final CvAnalysisResult analysis = cv;
+            final String source = aiSource;
+            final String detectionsJson = yolo.toJson(detections);
 
             // Шаги 3–5 (дедупликация, приоритет, сохранение) — одной короткой транзакцией
             return Objects.requireNonNull(tx.execute(status ->
-                    persistReport(cv, category, photo.url(), lat, lon, comment, reporterTelegramId)));
+                    persistReport(analysis, category, photo.url(), lat, lon, comment, reporterTelegramId,
+                            source, detectionsJson)));
 
         } catch (RuntimeException e) {
             // Заявка не создана -> фото на диске больше никому не нужно
@@ -125,7 +159,8 @@ public class IncidentService {
     }
 
     private ReportResult persistReport(CvAnalysisResult cv, String category, String photoUrl,
-                                       double lat, double lon, String comment, Long telegramId) {
+                                       double lat, double lon, String comment, Long telegramId,
+                                       String aiSource, String detectionsJson) {
         // Шаг 3. Гео-дедупликация: ближайшая открытая заявка той же категории в радиусе ≤ 30 м
         Optional<Incident> nearest = findNearestActive(category, lat, lon);
         boolean duplicate = nearest.isPresent();
@@ -147,6 +182,8 @@ public class IncidentService {
             incident.setLongitude(lon);
             incident.setBeforePhotoUrl(photoUrl);
             incident.setDescription(cv.shortDescription());
+            incident.setAiSource(aiSource);
+            incident.setYoloDetections(detectionsJson);
             incident.setConfirmationsCount(1);
             // Шаг 4b. Базовый вес: оценка Gemini или запасной вес категории
             incident.setSeverityScore(clamp(resolveBaseSeverity(cv.severityBase(), category)));
@@ -228,6 +265,15 @@ public class IncidentService {
     // =====================================================================
     //  Вспомогательные методы
     // =====================================================================
+
+    /** Результат «как от Gemini», собранный только по YOLO (умеет находить лишь ямы). */
+    private CvAnalysisResult yoloOnlyResult(List<YoloDetection> detections) {
+        double conf = yolo.bestConfidence(detections);
+        // базовый вес ямы (60) +5 за каждую дополнительную яму на фото, но не больше +20
+        int severity = clamp(DEFAULT_SEVERITY.get("pothole") + 5 * (int) Math.min(4, detections.size() - 1));
+        return new CvAnalysisResult(true, "pothole", conf, severity, null,
+                "Яма на дороге (найдено моделью YOLO)");
+    }
 
     private static void validateCoordinates(double lat, double lon) {
         if (Double.isNaN(lat) || Double.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {

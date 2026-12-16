@@ -1,5 +1,6 @@
 package com.example.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonRawValue;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,6 +53,17 @@ public class Incident {
 
     @Column(length = 1000)
     private String description;
+
+    /** Кто распознал проблему: gemini | yolo | gemini+yolo */
+    private String aiSource;
+
+    /**
+     * Рамки YOLO на фото «до» (JSON-массив). Во фронт уходит как настоящий массив, а не строка:
+     * [{"label":"pothole","confidence":0.87,"box":{"x1":0.12,"y1":0.4,"x2":0.55,"y2":0.81}}]
+     */
+    @JsonRawValue
+    @Column(length = 8000)
+    private String yoloDetections;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

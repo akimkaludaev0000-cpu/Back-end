@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartBishkek — тест</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1d2330; --muted:#6b7280; --line:#e5e7eb;
+          --accent:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#111827; color:#fff; padding:14px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  header h1 { font-size:18px; margin:0; }
+  .stats { display:flex; gap:8px; flex-wrap:wrap; }
+  .stat { background:#1f2937; border-radius:8px; padding:4px 10px; font-size:13px; }
+  .stat b { font-variant-numeric:tabular-nums; }
+  main { max-width:1100px; margin:0 auto; padding:20px; display:grid; grid-template-columns:minmax(300px,380px) 1fr; gap:20px; }
+  @media (max-width:820px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input[type=text], input[type=number], textarea, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  button { font:inherit; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; background:var(--accent); color:#fff; }
+  button.secondary { background:#eef2ff; color:var(--accent); }
+  button:disabled { opacity:.6; cursor:wait; }
+  .full { width:100%; margin-top:14px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:14px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop img { max-width:100%; max-height:200px; border-radius:8px; display:block; margin:0 auto; }
+  .msg { margin-top:12px; padding:10px 12px; border-radius:8px; font-size:14px; }
+  .msg.err { background:#fef2f2; color:var(--bad); }
+  .msg.ok { background:#f0fdf4; color:var(--ok); }
+  .msg.info { background:#eff6ff; color:var(--accent); }
+  .photo { position:relative; display:inline-block; max-width:100%; }
+  .photo img { max-width:100%; display:block; border-radius:8px; }
+  .box { position:absolute; border:2px solid #f43f5e; border-radius:3px; }
+  .box span { position:absolute; top:-20px; left:-2px; background:#f43f5e; color:#fff; font-size:11px; padding:1px 5px; border-radius:3px; white-space:nowrap; }
+  .toolbar { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .toolbar select { width:auto; }
+  .list { display:grid; gap:12px; }
+  .inc { display:grid; grid-template-columns:110px 1fr; gap:12px; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .inc img { width:110px; height:90px; object-fit:cover; border-radius:6px; background:#eee; }
+  .inc .title { font-weight:600; }
+  .meta { color:var(--muted); font-size:13px; }
+  .pill { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; margin-right:4px; }
+  .s-OPEN { background:#fef3c7; color:#92400e; } .s-IN_PROGRESS { background:#dbeafe; color:#1e40af; }
+  .s-RESOLVED { background:#dcfce7; color:#166534; } .s-REJECTED { background:#f3f4f6; color:#374151; }
+  .sev { height:6px; background:#eee; border-radius:3px; margin:6px 0; overflow:hidden; }
+  .sev i { display:block; height:100%; }
+  .inc .actions { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
+  .inc .actions button { padding:5px 10px; font-size:13px; }
+  .empty { color:var(--muted); text-align:center; padding:30px; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:r 1s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes r { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏙 SmartBishkek — тестовая страница</h1>
+  <div class="stats" id="stats"></div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Сообщить о проблеме</h2>
+    <div class="drop" id="drop">📷 Нажмите, чтобы выбрать фото<br><small>JPEG / PNG / WebP до 10 МБ</small></div>
+    <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+
+    <div class="row">
+      <div><label for="lat">Широта</label><input type="number" id="lat" step="any" value="42.8746"></div>
+      <div><label for="lon">Долгота</label><input type="number" id="lon" step="any" value="74.5698"></div>
+    </div>
+    <button class="secondary full" id="geo" type="button">📍 Моё местоположение</button>
+
+    <label for="comment">Комментарий (необязательно)</label>
+    <textarea id="comment" rows="2" placeholder="Например: глубокая яма у остановки"></textarea>
+
+    <button class="full" id="send" type="button">Отправить</button>
+    <div id="result"></div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2 style="margin:0;flex:1">Заявки</h2>
+      <select id="filter">
+        <option value="">Все статусы</option>
+        <option value="OPEN">Открытые</option>
+        <option value="IN_PROGRESS">В работе</option>
+        <option value="RESOLVED">Закрытые</option>
+        <option value="REJECTED">Отклонённые</option>
+      </select>
+      <button class="secondary" id="reload" type="button">↻</button>
+    </div>
+    <div id="verifyMsg"></div>
+    <div class="list" id="list"><div class="empty">Загрузка…</div></div>
+    <input type="file" id="afterFile" accept="image/jpeg,image/png,image/webp" hidden>
+  </section>
+</main>
+
+<script>
+const CAT = { pothole:'🕳 Яма', trash:'🗑 Мусор', open_manhole:'⭕ Открытый люк', broken_light:'💡 Сломанный фонарь',
+              damaged_stop:'🚏 Повреждённая остановка', other:'❓ Другое' };
+const ST = { OPEN:'Открыта', IN_PROGRESS:'В работе', RESOLVED:'Закрыта', REJECTED:'Отклонена' };
+const $ = id => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+function sevColor(s) { return s >= 75 ? 'var(--bad)' : s >= 50 ? 'var(--warn)' : 'var(--ok)'; }
+function msg(target, kind, text) { target.replaceChildren(el('div', { className: 'msg ' + kind, textContent: text })); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let data = null;
+  try { data = await r.json(); } catch {}
+  if (!r.ok) throw new Error((data && data.message) || ('Ошибка ' + r.status));
+  return data;
+}
+
+/** Фото с рамками YOLO (если есть). Координаты рамок 0..1. */
+function photoWithBoxes(url, detections) {
+  const wrap = el('div', { className: 'photo' }, el('img', { src: url, alt: 'фото' }));
+  for (const d of detections || []) {
+    const b = d.box, box = el('div', { className: 'box' }, el('span', { textContent: `${d.label} ${Math.round(d.confidence * 100)}%` }));
+    Object.assign(box.style, { left: b.x1 * 100 + '%', top: b.y1 * 100 + '%',
+                               width: (b.x2 - b.x1) * 100 + '%', height: (b.y2 - b.y1) * 100 + '%' });
+    wrap.append(box);
+  }
+  return wrap;
+}
+
+// ---------- статистика ----------
+async function loadStats() {
+  try {
+    const s = await api('/api/stats');
+    $('stats').replaceChildren(
+      ...[['Всего', s.total], ['Открыто', s.byStatus.OPEN], ['Закрыто', s.byStatus.RESOLVED],
+          ['Подтверждений', s.totalConfirmations], ['Фейков отклонено ИИ', s.rejectedByAi]]
+        .map(([k, v]) => el('span', { className: 'stat' }, k + ': ', el('b', { textContent: v ?? 0 }))));
+  } catch { $('stats').textContent = 'сервер спит… подождите минуту и обновите'; }
+}
+
+// ---------- отправка обращения ----------
+$('drop').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  $('drop').replaceChildren(el('img', { src: URL.createObjectURL(f) }), el('small', { textContent: f.name }));
+};
+$('geo').onclick = () => {
+  if (!navigator.geolocation) return msg($('result'), 'err', 'Браузер не умеет определять местоположение');
+  navigator.geolocation.getCurrentPosition(
+    p => { $('lat').value = p.coords.latitude.toFixed(6); $('lon').value = p.coords.longitude.toFixed(6); },
+    () => msg($('result'), 'err', 'Не удалось получить местоположение (разрешите доступ)'));
+};
+$('send').onclick = async () => {
+  const f = $('file').files[0];
+  if (!f) return msg($('result'), 'err', 'Сначала выберите фото');
+  const fd = new FormData();
+  fd.append('file', f); fd.append('lat', $('lat').value); fd.append('lon', $('lon').value);
+  if ($('comment').value.trim()) fd.append('comment', $('comment').value.trim());
+
+  const btn = $('send');
+  btn.disabled = true; btn.replaceChildren(el('span', { className: 'spin' }), 'ИИ анализирует фото…');
+  $('result').replaceChildren();
+  try {
+    const r = await api('/api/reports', { method: 'POST', body: fd });
+    const i = r.incident;
+    $('result').replaceChildren(
+      el('div', { className: 'msg ' + (r.isDuplicate ? 'info' : 'ok'),
+                  textContent: r.isDuplicate ? `Такая проблема уже есть рядом — ваше обращение добавлено к заявке #${i.id}`
+                                             : `Заявка #${i.id} создана` }),
+      el('p', {}, el('b', { textContent: CAT[i.category] || i.category }), ' → ', i.department || '—'),
+      el('div', { className: 'meta', textContent: i.description || '' }),
+      el('div', { className: 'sev' }, el('i', { style: `width:${i.severityScore}%;background:${sevColor(i.severityScore)}` })),
+      el('div', { className: 'meta', textContent:
+        `Приоритет ${i.severityScore}/100 · подтверждений ${i.confirmationsCount} · распознал: ${i.aiSource || 'gemini'}` }),
+      el('div', { style: 'margin-top:10px' }, photoWithBoxes(i.beforePhotoUrl, i.yoloDetections)));
+    loadList(); loadStats();
+  } catch (e) {
+    msg($('result'), 'err', e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Отправить';
+  }
+};
+
+// ---------- список и закрытие заявок ----------
+let verifyId = null;
+async function loadList() {
+  const status = $('filter').value;
+  try {
+    const items = await api('/api/incidents' + (status ? '?status=' + status : ''));
+    if (!items.length) return $('list').replaceChildren(el('div', { className: 'empty', textContent: 'Заявок нет' }));
+    items.sort((a, b) => b.id - a.id);
+    $('list').replaceChildren(...items.map(i => {
+      const actions = el('div', { className: 'actions' });
+      if (i.status !== 'RESOLVED') {
+        actions.append(el('button', { type: 'button', textContent: '✅ Закрыть (фото «после»)',
+          onclick: () => { verifyId = i.id; $('afterFile').value = ''; $('afterFile').click(); } }));
+      }
+      if (i.afterPhotoUrl) actions.append(el('a', { href: i.afterPhotoUrl, target: '_blank', textContent: 'фото «после»' }));
+      return el('div', { className: 'inc' },
+        el('a', { href: i.beforePhotoUrl || '#', target: '_blank' }, el('img', { src: i.beforePhotoUrl || '', alt: '' })),
+        el('div', {},
+          el('div', { className: 'title' }, `#${i.id} `, CAT[i.category] || i.category),
+          el('div', {}, el('span', { className: 'pill s-' + i.status, textContent: ST[i.status] || i.status }),
+                        el('span', { className: 'meta', textContent: i.department || '' })),
+          el('div', { className: 'sev' }, el('i', { style: `width:${i.severityScore}%;background:${sevColor(i.severityScore)}` })),
+          el('div', { className: 'meta', textContent:
+            `Приоритет ${i.severityScore} · жителей ${i.confirmationsCount} · фейков ${i.rejectedAttempts}` +
+            (i.description ? ' · ' + i.description : '') }),
+          actions));
+    }));
+  } catch (e) {
+    $('list').replaceChildren(el('div', { className: 'empty', textContent: e.message }));
+  }
+}
+$('afterFile').onchange = async () => {
+  const f = $('afterFile').files[0];
+  if (!f || verifyId == null) return;
+  const fd = new FormData(); fd.append('file', f);
+  msg($('verifyMsg'), 'info', `ИИ сравнивает фото «до» и «после» для заявки #${verifyId}…`);
+  try {
+    const r = await api(`/api/incidents/${verifyId}/verify`, { method: 'POST', body: fd });
+    msg($('verifyMsg'), r.verified ? 'ok' : 'err',
+        (r.verified ? `Заявка #${verifyId} закрыта. ` : `Отказ: заявка #${verifyId} остаётся открытой. `) + (r.reason || ''));
+    loadList(); loadStats();
+  } catch (e) {
+    msg($('verifyMsg'), 'err', e.message);
+  }
+};
+$('filter').onchange = loadList;
+$('reload').onclick = () => { loadList(); loadStats(); };
+
+loadStats(); loadList();
+</script>
+</body>
+</html>

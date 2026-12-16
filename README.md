@@ -42,10 +42,22 @@ mvn spring-boot:run
 | rejectedAttempts | number | сколько фейковых отписок отклонил ИИ |
 | beforePhotoUrl / afterPhotoUrl | string | относительные URL, например `/uploads/abc.jpg` |
 | description | string | краткое описание от ИИ |
+| aiSource | string \| null | кто распознал: `gemini`, `yolo` или `gemini+yolo` |
+| yoloDetections | array \| null | рамки ям от нашей модели YOLO (см. ниже) |
 | createdAt | string (ISO) | |
+
+**Рамки YOLO** — можно нарисовать поверх фото «до». Координаты нормированы 0..1 (доля ширины/высоты),
+поэтому подходят к фото любого размера: `left = x1 * ширина_картинки`, `top = y1 * высота` и т.д.
+
+```json
+"yoloDetections": [
+  {"label": "pothole", "confidence": 0.87, "box": {"x1": 0.12, "y1": 0.40, "x2": 0.55, "y2": 0.81}}
+]
+```
 
 ## API
 
+Базовый URL на проде: `https://smartbishkek-backend.onrender.com` (первый запрос после простоя — до минуты).
 Базовый URL локально: `http://localhost:8080`. Все ответы — JSON. Фото в ответах — относительные URL (`/uploads/abc.jpg`),
 полный адрес: `http://localhost:8080/uploads/abc.jpg`.
 
@@ -111,6 +123,21 @@ curl -F "file=@after.jpg" http://localhost:8080/api/incidents/1/verify
 curl http://localhost:8080/api/stats
 ```
 (в Windows PowerShell используйте `curl.exe`, а не `curl`)
+
+## Своя модель YOLO11n (детектор ям)
+
+Работает **вместе с Gemini**, а не вместо него. При приёме фото обе модели запускаются параллельно:
+* Gemini определяет категорию, службу, приоритет и описание (как раньше);
+* YOLO находит ямы и отдаёт рамки (`yoloDetections`) — их рисует фронт;
+* если Gemini недоступен или «не увидел» проблему, а YOLO уверенно (≥ 0.5) нашёл яму — заявка всё равно создаётся (`aiSource: "yolo"`);
+* проверку «до/после» по-прежнему делает Gemini.
+
+Если `YOLO_URL` не задан или Space не отвечает — всё работает как раньше, только на Gemini.
+
+* `ml/train_yolo_colab.ipynb` — обучение в Google Colab (GPU T4, ~40–60 мин), датасет
+  [Potholes Detection](https://huggingface.co/datasets/Ryukijano/Pothole-detection-Yolov8) (Roboflow, CC BY 4.0).
+* `ml/space/` — API для Hugging Face Space (Docker): `POST /detect` → рамки.
+* Переменные бэкенда: `YOLO_URL=https://<ник>-smartbishkek-yolo.hf.space`, `YOLO_MIN_CONF=0.5`.
 
 ## Деплой (Neon + Render)
 

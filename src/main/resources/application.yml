@@ -50,6 +50,12 @@ app:
   duplicate-bonus: 5          # +к Severity Score за каждое подтверждение от жителя
   seed-enabled: ${SEED_ENABLED:true}   # демо-заявки при пустой БД (на проде можно выключить)
 
+# Своя модель YOLO11n (детектор ям) на Hugging Face Space. Пусто = выключено, работает только Gemini.
+# Пример: YOLO_URL=https://<ник>-smartbishkek-yolo.hf.space
+yolo:
+  url: ${YOLO_URL:}
+  min-confidence: ${YOLO_MIN_CONF:0.5}   # с какой уверенности YOLO может сам создать заявку без Gemini
+
 # Gemini Vision API (ключ берётся ТОЛЬКО из переменной окружения)
 gemini:
   api-key: ${GEMINI_API_KEY:}
