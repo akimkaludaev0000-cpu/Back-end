@@ -9,7 +9,7 @@ import com.example.demo.service.StorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.stereotype.Component;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -23,15 +23,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Демо-данные: при ПУСТОЙ базе создаёт ~18 заявок по районам Бишкека, чтобы карта и дашборд не были пустыми.
  * Отключается переменной SEED_ENABLED=false. Повторно не запускается: если в БД уже есть заявки, ничего не делает.
  *
  * ВАЖНО: координаты ПРИБЛИЗИТЕЛЬНЫЕ (в пределах города, по районам) — для демо карты этого достаточно.
- * Фото — сгенерированные заглушки (цветные картинки без текста, хранятся в БД), а не настоящие дефекты:
- * проверку «до/после» на демо показывайте на заявке, созданной вами через POST /api/reports с реальным фото.
+ * Фото — настоящие снимки дефектов из resources/seed-photos (Wikimedia Commons, свободные лицензии, см. CREDITS.md),
+ * но сделаны НЕ в Бишкеке. Проверку «до/после» на демо лучше показывать на заявке, созданной через POST /api/reports.
  */
 @Slf4j
 @Component
@@ -86,6 +88,7 @@ public class DataSeeder implements CommandLineRunner {
             log.info("DataSeeder выключен (app.seed-enabled=false)");
             return;
         }
+        upgradeSeedPhotos();
         if (incidents.count() > 0) {
             log.info("В БД уже есть заявки ({}), демо-данные не добавляю", incidents.count());
             return;
@@ -126,10 +129,77 @@ public class DataSeeder implements CommandLineRunner {
                 SEEDS.size());
     }
 
-    // ---------------------------------------------------------------- картинки-заглушки
+    // ---------------------------------------------------------------- фото демо-заявок
 
-    /** Один файл на категорию и тип (до/после), создаётся один раз. Возвращает URL вида /uploads/seed-pothole-before.png. */
+    /**
+     * Настоящие фото из resources/seed-photos (Wikimedia Commons, авторы — в CREDITS.md).
+     * У уже созданных демо-заявок (например, в Neon) ссылки на старые картинки-заглушки заменяются на настоящие фото.
+     * Заявки жителей не трогаем: у них имена файлов — UUID, а не seed-*.
+     */
+    private void upgradeSeedPhotos() throws IOException {
+        Map<String, String> oldToNew = new HashMap<>();
+        for (String category : CATEGORIES) {
+            for (boolean after : new boolean[]{false, true}) {
+                String real = realPhotoUrl(category, after);
+                if (real != null) {
+                    oldToNew.put(placeholderUrl(category, after), real);
+                }
+            }
+        }
+        int changed = 0;
+        for (Incident i : incidents.findAll()) {
+            String b = oldToNew.get(i.getBeforePhotoUrl());
+            String a = oldToNew.get(i.getAfterPhotoUrl());
+            if (b != null || a != null) {
+                if (b != null) i.setBeforePhotoUrl(b);
+                if (a != null) i.setAfterPhotoUrl(a);
+                incidents.save(i);
+                changed++;
+            }
+        }
+        for (Report r : reports.findAll()) {
+            String p = oldToNew.get(r.getPhotoUrl());
+            if (p != null) {
+                r.setPhotoUrl(p);
+                reports.save(r);
+            }
+        }
+        if (changed > 0) {
+            log.info("DataSeeder: у {} демо-заявок заглушки заменены на настоящие фото", changed);
+        }
+    }
+
+    private static final List<String> CATEGORIES =
+            List.of("pothole", "trash", "open_manhole", "broken_light", "damaged_stop", "other");
+
+    /** Настоящее фото, если оно есть в resources/seed-photos, иначе — сгенерированная заглушка. */
     private String ensurePlaceholder(String category, boolean after) throws IOException {
+        String real = realPhotoUrl(category, after);
+        return real != null ? real : generatedPlaceholder(category, after);
+    }
+
+    /** Кладёт фото из resources в БД под новым именем (seed-photo-...). null, если такого фото нет. */
+    private String realPhotoUrl(String category, boolean after) throws IOException {
+        String base = category + (after ? "-after" : "-before");
+        ClassPathResource res = new ClassPathResource("seed-photos/" + base + ".jpg");
+        if (!res.exists()) {
+            return null;
+        }
+        byte[] bytes;
+        try (var in = res.getInputStream()) {
+            bytes = in.readAllBytes();
+        }
+        boolean png = bytes.length > 3 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N';
+        // новое имя (не seed-*.png): старые заглушки браузеры могли закэшировать на 30 дней
+        return storage.storeNamed("seed-photo-" + base + (png ? ".png" : ".jpg"), bytes, png ? "image/png" : "image/jpeg");
+    }
+
+    private static String placeholderUrl(String category, boolean after) {
+        return "/uploads/seed-" + category + (after ? "-after" : "-before") + ".png";
+    }
+
+    /** Старая картинка-заглушка (на случай, если для категории нет настоящего фото). */
+    private String generatedPlaceholder(String category, boolean after) throws IOException {
         String name = "seed-" + category + (after ? "-after" : "-before") + ".png";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(draw(category, after), "png", out);

@@ -14,7 +14,7 @@
 # Windows PowerShell
 $env:GEMINI_API_KEY="ваш_ключ"
 mvn spring-boot:run
-
+  
 # macOS / Linux
 export GEMINI_API_KEY=ваш_ключ
 mvn spring-boot:run
