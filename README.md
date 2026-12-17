@@ -1,4 +1,11 @@
-# SmartBishkek — Back-end
+# ELConnect — Back-end
+
+| | Ссылка |
+|---|---|
+| 🌐 Сайт | https://smartbishkek.vercel.app |
+| ⚙️ API (бэкенд) | https://smartbishkek-backend.onrender.com/api/health |
+| 📦 Репозиторий бэкенда | https://github.com/akimkaludaev0000-cpu/el_connect- |
+| 🎨 Репозиторий фронтенда | https://github.com/akimkaludaev0000-cpu/Front-end |
 
 Система приёма и контроля городских проблем Бишкека (ямы, мусор, открытые люки, сломанные фонари, остановки).
 Житель шлёт фото + геолокацию → ИИ (Gemini Vision) определяет тип дефекта и службу, склеивает дубли в радиусе 30 м,
