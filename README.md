@@ -139,27 +139,5 @@ curl http://localhost:8080/api/stats
 * `ml/space/` — API для Hugging Face Space (Docker): `POST /detect` → рамки.
 * Переменные бэкенда: `YOLO_URL=https://<ник>-smartbishkek-yolo.hf.space`, `YOLO_MIN_CONF=0.5`.
 
-## Деплой (Neon + Render)
+##  дальше только Деплой (Neon + Render)
 
-1. **База (Neon).** Создайте проект на neon.com. В Connection details возьмите хост, имя БД, пользователя и пароль и соберите
-   `DB_URL=jdbc:postgresql://<ХОСТ>/<БД>?sslmode=require` (префикс `jdbc:`, без логина и пароля внутри; параметр `channel_binding` убрать).
-   Логин и пароль идут отдельно: `DB_USER`, `DB_PASSWORD`. Таблицы создаются сами при первом запуске (`ddl-auto: update`).
-2. **Код в GitHub** (без ключей, проверьте `git status`).
-3. **Сервис (Render).** New + -> Blueprint -> ваш репозиторий (прочитает `render.yaml`) или New + -> Web Service -> Docker.
-   Задайте `GEMINI_API_KEY`, `DB_URL`, `DB_USER`, `DB_PASSWORD`. Если бэкенд лежит в подпапке репозитория, укажите её как Root Directory.
-4. **Проверка:** `https://<ваш-сервис>.onrender.com/api/health` -> `{"status":"ok"}`, затем `/api/incidents` (после первого старта там 18 демо-заявок).
-5. **Фронтенду** нужен этот HTTPS-адрес как базовый URL API.
-
-Нюансы бесплатного Render: сервис засыпает через 15 минут без запросов и просыпается около минуты (JVM стартует ещё ~20-30 секунд),
-поэтому перед показом откройте `/api/health` за 2-3 минуты. Фото хранятся в БД, а не на диске, поэтому при перезапусках не пропадают.
-
-Локальная проверка образа (нужен Docker):
-```bash
-docker build -t smartbishkek .
-docker run -p 8080:8080 -e GEMINI_API_KEY=ваш_ключ smartbishkek
-```
-
-## Безопасность
-
-Ключи **не коммитим**: только переменные окружения (`GEMINI_API_KEY`, `DB_URL`, `DB_USER`, `DB_PASSWORD`).
-Шаблон — `.env.example`. Папка `data/` (локальная БД) в `.gitignore`.
