@@ -110,6 +110,7 @@ public class DataSeeder implements CommandLineRunner {
             }
             i.setDescription(s.description());
             i.setCreatedAt(LocalDateTime.now().minusDays(s.daysAgo()).minusHours(s.severity() % 7));
+            applySeedTimeline(i);
             i = incidents.save(i);
 
             // по одному Report на каждое подтверждение жителя
@@ -150,7 +151,9 @@ public class DataSeeder implements CommandLineRunner {
         for (Incident i : incidents.findAll()) {
             String b = oldToNew.get(i.getBeforePhotoUrl());
             String a = oldToNew.get(i.getAfterPhotoUrl());
-            if (b != null || a != null) {
+            // демо-заявкам, созданным до появления дат «в работе / исправлено», проставляем их
+            boolean timeline = isSeed(i) && applySeedTimeline(i);
+            if (b != null || a != null || timeline) {
                 if (b != null) i.setBeforePhotoUrl(b);
                 if (a != null) i.setAfterPhotoUrl(a);
                 incidents.save(i);
@@ -165,8 +168,33 @@ public class DataSeeder implements CommandLineRunner {
             }
         }
         if (changed > 0) {
-            log.info("DataSeeder: у {} демо-заявок заглушки заменены на настоящие фото", changed);
+            log.info("DataSeeder: обновлено {} демо-заявок (настоящие фото, даты «в работе / исправлено»)", changed);
         }
+    }
+
+    private static boolean isSeed(Incident i) {
+        return i.getBeforePhotoUrl() != null && i.getBeforePhotoUrl().startsWith("/uploads/seed-");
+    }
+
+    /**
+     * Демо-хронология: «в работе» — через сутки после создания, «исправлено» — за пару дней до сегодня.
+     * Возвращает true, если что-то проставили. Даты в будущем не ставим.
+     */
+    private static boolean applySeedTimeline(Incident i) {
+        LocalDateTime now = LocalDateTime.now();
+        boolean changed = false;
+        boolean worked = i.getStatus() == IncidentStatus.IN_PROGRESS || i.getStatus() == IncidentStatus.RESOLVED;
+        if (worked && i.getStartedAt() == null) {
+            LocalDateTime started = i.getCreatedAt().plusDays(1);
+            i.setStartedAt(started.isAfter(now) ? now : started);
+            changed = true;
+        }
+        if (i.getStatus() == IncidentStatus.RESOLVED && i.getResolvedAt() == null) {
+            LocalDateTime resolved = i.getStartedAt().plusDays(2);
+            i.setResolvedAt(resolved.isAfter(now) ? now : resolved);
+            changed = true;
+        }
+        return changed;
     }
 
     private static final List<String> CATEGORIES =

@@ -68,6 +68,12 @@ public class Incident {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** Когда служба взяла заявку в работу (статус IN_PROGRESS). null — ещё не брали. */
+    private LocalDateTime startedAt;
+
+    /** Когда ИИ подтвердил исправление по фото «после» (статус RESOLVED). */
+    private LocalDateTime resolvedAt;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {

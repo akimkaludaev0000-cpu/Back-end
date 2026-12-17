@@ -1,6 +1,7 @@
 package com.example.demo.controller;
 
 import com.example.demo.dto.VerificationOutcome;
+import com.example.demo.dto.IncidentDetails;
 import com.example.demo.model.Incident;
 import com.example.demo.service.IncidentQueryService;
 import com.example.demo.service.IncidentService;
@@ -34,6 +35,18 @@ public class IncidentController {
             @RequestParam(value = "category", required = false) String category
     ) {
         return queryService.list(status, category);
+    }
+
+    /** Карточка заявки для отслеживания: заявка + история обращений жителей. */
+    @GetMapping("/{id}")
+    public IncidentDetails details(@PathVariable("id") Long id) {
+        return queryService.details(id);
+    }
+
+    /** Служба взяла заявку в работу: OPEN -> IN_PROGRESS. */
+    @PostMapping("/{id}/start")
+    public Incident start(@PathVariable("id") Long id) {
+        return incidentService.startWork(id);
     }
 
     /**

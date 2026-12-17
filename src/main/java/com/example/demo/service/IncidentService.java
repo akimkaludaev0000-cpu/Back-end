@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -241,6 +242,10 @@ public class IncidentService {
                 if (verified) {
                     fresh.setStatus(IncidentStatus.RESOLVED);
                     fresh.setAfterPhotoUrl(after.url());
+                    fresh.setResolvedAt(LocalDateTime.now());
+                    if (fresh.getStartedAt() == null) {
+                        fresh.setStartedAt(fresh.getResolvedAt());
+                    }
                 } else {
                     // фейковая отписка: заявка остаётся открытой, счётчик отказов растёт
                     fresh.setRejectedAttempts(fresh.getRejectedAttempts() + 1);
@@ -260,6 +265,27 @@ public class IncidentService {
             storage.delete(after.url());
             throw e;
         }
+    }
+
+    // =====================================================================
+    //  3. СЛУЖБА БЕРЁТ ЗАЯВКУ В РАБОТУ
+    // =====================================================================
+
+    /** OPEN -> IN_PROGRESS с отметкой времени. Повторный вызов для IN_PROGRESS ничего не меняет. */
+    public Incident startWork(Long incidentId) {
+        return Objects.requireNonNull(tx.execute(status -> {
+            Incident incident = incidents.findById(incidentId)
+                    .orElseThrow(() -> new IncidentNotFoundException(incidentId));
+            switch (incident.getStatus()) {
+                case IN_PROGRESS -> { return incident; }
+                case RESOLVED -> throw new ConflictException("Заявка #" + incidentId + " уже исправлена");
+                case REJECTED -> throw new ConflictException("Заявка #" + incidentId + " отклонена");
+                default -> { }
+            }
+            incident.setStatus(IncidentStatus.IN_PROGRESS);
+            incident.setStartedAt(LocalDateTime.now());
+            return incidents.save(incident);
+        }));
     }
 
     // =====================================================================

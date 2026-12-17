@@ -44,7 +44,9 @@ mvn spring-boot:run
 | description | string | краткое описание от ИИ |
 | aiSource | string \| null | кто распознал: `gemini`, `yolo` или `gemini+yolo` |
 | yoloDetections | array \| null | рамки ям от нашей модели YOLO (см. ниже) |
-| createdAt | string (ISO) | |
+| createdAt | string (ISO) | когда поступила жалоба |
+| startedAt | string (ISO) \| null | когда служба взяла в работу |
+| resolvedAt | string (ISO) \| null | когда ИИ подтвердил исправление |
 
 **Рамки YOLO** — можно нарисовать поверх фото «до». Координаты нормированы 0..1 (доля ширины/высоты),
 поэтому подходят к фото любого размера: `left = x1 * ширина_картинки`, `top = y1 * высота` и т.д.
@@ -83,12 +85,22 @@ mvn spring-boot:run
 Оба фильтра необязательны. `status`: `OPEN | IN_PROGRESS | RESOLVED | REJECTED`. `category`: `pothole | trash | open_manhole | broken_light | damaged_stop | other`.
 Ответ — массив инцидентов (формат как выше), новые сверху.
 
+### GET `/api/incidents/{id}` — карточка заявки для отслеживания
+```json
+{ "incident": { "...": "как выше" },
+  "reports": [ { "id": 1, "createdAt": "2026-12-15T11:51:00", "comment": "Глубокая яма", "photoUrl": "/uploads/…" } ] }
+```
+`reports` — все обращения жителей по этой заявке, старые сверху. 404, если заявки нет.
+
+### POST `/api/incidents/{id}/start` — служба взяла заявку в работу
+`OPEN -> IN_PROGRESS`, проставляется `startedAt`. Для `IN_PROGRESS` ничего не меняет; для `RESOLVED`/`REJECTED` — 409.
+
 ### POST `/api/incidents/{id}/verify` — закрыть заявку (фото «после»)
 `multipart/form-data`: `file`.
 ```json
 { "verified": false, "sameLocation": true, "reason": "Яма на фото всё ещё видна", "incident": { "...": "rejectedAttempts вырос на 1" } }
 ```
-`verified: true` -> статус заявки станет `RESOLVED`.
+`verified: true` -> статус заявки станет `RESOLVED`, проставится `resolvedAt`.
 
 ### GET `/api/stats` — дашборд
 ```json

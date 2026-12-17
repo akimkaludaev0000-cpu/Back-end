@@ -13,7 +13,12 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Report {
+public class
+
+
+
+
+Report {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

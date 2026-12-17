@@ -1,14 +1,19 @@
 package com.example.demo.service;
 
+import com.example.demo.dto.IncidentDetails;
 import com.example.demo.dto.StatsResponse;
+import com.example.demo.exception.IncidentNotFoundException;
 import com.example.demo.model.Incident;
 import com.example.demo.model.IncidentStatus;
+import com.example.demo.model.Report;
 import com.example.demo.repository.IncidentRepository;
+import com.example.demo.repository.ReportRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +26,11 @@ import java.util.stream.Collectors;
 public class IncidentQueryService {
 
     private final IncidentRepository incidents;
+    private final ReportRepository reports;
 
-    public IncidentQueryService(IncidentRepository incidents) {
+    public IncidentQueryService(IncidentRepository incidents, ReportRepository reports) {
         this.incidents = incidents;
+        this.reports = reports;
     }
 
     /** Список заявок, новые сверху. Оба фильтра необязательны. */
@@ -59,6 +66,16 @@ public class IncidentQueryService {
         long confirmations = all.stream().mapToLong(Incident::getConfirmationsCount).sum();
 
         return new StatsResponse(all.size(), byStatus, byCategory, rejected, confirmations);
+    }
+
+    /** Одна заявка + история обращений жителей по ней. */
+    public IncidentDetails details(Long id) {
+        Incident incident = incidents.findById(id).orElseThrow(() -> new IncidentNotFoundException(id));
+        List<IncidentDetails.ReportView> history = reports.findByIncidentId(id).stream()
+                .sorted(Comparator.comparing(Report::getCreatedAt))
+                .map(r -> new IncidentDetails.ReportView(r.getId(), r.getCreatedAt(), r.getComment(), r.getPhotoUrl()))
+                .toList();
+        return new IncidentDetails(incident, history);
     }
 
     private static IncidentStatus parseStatus(String raw) {
