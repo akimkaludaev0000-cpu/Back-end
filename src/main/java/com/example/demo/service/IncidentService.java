@@ -308,7 +308,7 @@ public class IncidentService {
     }
 
     private static String reasonOrDefault(VerifyResult vr, boolean verified) {
-        if (vr.reason() != null && !vr.reason().isBlank()) {
+        if (vr.reason() != null && !vr.reason().isBlank()   ) {
             return vr.reason();
         }
         return verified ? "Проблема устранена" : "Проблема не устранена или фото снято в другом месте";

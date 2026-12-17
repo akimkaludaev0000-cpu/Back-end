@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SmartBishkek — тест</title>
+<!-- Карта: Leaflet + плитки OpenStreetMap -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
   :root { --bg:#f5f6f8; --card:#fff; --text:#1d2330; --muted:#6b7280; --line:#e5e7eb;
           --accent:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
@@ -53,6 +58,14 @@
   .empty { color:var(--muted); text-align:center; padding:30px; }
   .spin { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:r 1s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes r { to { transform:rotate(360deg); } }
+  .map-card { grid-column:1 / -1; }
+  #map { height:420px; border-radius:10px; border:1px solid var(--line); }
+  @media (max-width:820px) { #map { height:320px; } }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+  .popup { width:220px; font-size:13px; }
+  .popup img { width:100%; max-height:130px; object-fit:cover; border-radius:6px; margin:6px 0; }
+  .popup button { padding:5px 10px; font-size:13px; margin-top:6px; }
 </style>
 </head>
 <body>
@@ -62,8 +75,21 @@
 </header>
 
 <main>
+  <section class="card map-card">
+    <h2>Карта заявок</h2>
+    <div id="map"></div>
+    <div class="legend">
+      <span><i style="background:#dc2626"></i>Открыта</span>
+      <span><i style="background:#2563eb"></i>В работе</span>
+      <span><i style="background:#16a34a"></i>Закрыта</span>
+      <span><i style="background:#9ca3af"></i>Отклонена</span>
+      <span>· чем крупнее кружок, тем выше приоритет · клик по карте ставит точку для новой заявки</span>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Сообщить о проблеме</h2>
+    <p class="meta" style="margin-top:-6px">Место выберите кликом по карте выше (метку можно перетаскивать)</p>
     <div class="drop" id="drop">📷 Нажмите, чтобы выбрать фото<br><small>JPEG / PNG / WebP до 10 МБ</small></div>
     <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
 
@@ -154,7 +180,7 @@ $('file').onchange = () => {
 $('geo').onclick = () => {
   if (!navigator.geolocation) return msg($('result'), 'err', 'Браузер не умеет определять местоположение');
   navigator.geolocation.getCurrentPosition(
-    p => { $('lat').value = p.coords.latitude.toFixed(6); $('lon').value = p.coords.longitude.toFixed(6); },
+    p => setPoint(p.coords.latitude, p.coords.longitude, true),
     () => msg($('result'), 'err', 'Не удалось получить местоположение (разрешите доступ)'));
 };
 $('send').onclick = async () => {
@@ -194,14 +220,17 @@ async function loadList() {
   const status = $('filter').value;
   try {
     const items = await api('/api/incidents' + (status ? '?status=' + status : ''));
+    drawMarkers(items);
     if (!items.length) return $('list').replaceChildren(el('div', { className: 'empty', textContent: 'Заявок нет' }));
     items.sort((a, b) => b.id - a.id);
     $('list').replaceChildren(...items.map(i => {
       const actions = el('div', { className: 'actions' });
       if (i.status !== 'RESOLVED') {
         actions.append(el('button', { type: 'button', textContent: '✅ Закрыть (фото «после»)',
-          onclick: () => { verifyId = i.id; $('afterFile').value = ''; $('afterFile').click(); } }));
+          onclick: () => startVerify(i.id) }));
       }
+      actions.append(el('button', { type: 'button', className: 'secondary', textContent: '🗺 На карте',
+        onclick: () => focusIncident(i.id) }));
       if (i.afterPhotoUrl) actions.append(el('a', { href: i.afterPhotoUrl, target: '_blank', textContent: 'фото «после»' }));
       return el('div', { className: 'inc' },
         el('a', { href: i.beforePhotoUrl || '#', target: '_blank' }, el('img', { src: i.beforePhotoUrl || '', alt: '' })),
@@ -235,6 +264,79 @@ $('afterFile').onchange = async () => {
 };
 $('filter').onchange = loadList;
 $('reload').onclick = () => { loadList(); loadStats(); };
+
+function startVerify(id) { verifyId = id; $('afterFile').value = ''; $('afterFile').click(); }
+
+// ---------- карта ----------
+const STATUS_COLOR = { OPEN: '#dc2626', IN_PROGRESS: '#2563eb', RESOLVED: '#16a34a', REJECTED: '#9ca3af' };
+const map = L.map('map').setView([42.8763, 74.6108], 13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+// Граница Бишкека (OSM relation 8493930), сохранена в bishkek.geojson
+fetch('/bishkek.geojson').then(r => r.json()).then(g =>
+  L.geoJSON(g, { interactive: false, style: { color: '#111827', weight: 2, dashArray: '6 4', fillOpacity: 0.03 } }).addTo(map)
+).catch(() => {});
+
+const markers = L.layerGroup().addTo(map);
+const markerById = {};
+
+function popupFor(i) {
+  const box = el('div', { className: 'popup' },
+    el('b', { textContent: `#${i.id} ${CAT[i.category] || i.category}` }),
+    el('div', {}, el('span', { className: 'pill s-' + i.status, textContent: ST[i.status] || i.status }), i.department || ''),
+    i.beforePhotoUrl ? el('img', { src: i.beforePhotoUrl, alt: '' }) : null,
+    el('div', { className: 'meta', textContent: `Приоритет ${i.severityScore} · жителей ${i.confirmationsCount}` }),
+    i.description ? el('div', { textContent: i.description }) : null);
+  if (i.status !== 'RESOLVED') {
+    box.append(el('button', { type: 'button', textContent: '✅ Закрыть (фото «после»)', onclick: () => startVerify(i.id) }));
+  }
+  return box;
+}
+
+function drawMarkers(items) {
+  markers.clearLayers();
+  for (const k in markerById) delete markerById[k];
+  for (const i of items) {
+    const m = L.circleMarker([i.latitude, i.longitude], {
+      radius: 6 + Math.round((i.severityScore || 0) / 12),
+      color: '#fff', weight: 2, fillColor: STATUS_COLOR[i.status] || '#6b7280', fillOpacity: 0.9
+    }).bindPopup(() => popupFor(i));
+    markers.addLayer(m);
+    markerById[i.id] = m;
+  }
+}
+
+function focusIncident(id) {
+  const m = markerById[id];
+  if (!m) return;
+  $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  map.setView(m.getLatLng(), 16);
+  m.openPopup();
+}
+
+// Точка для новой заявки: клик по карте, кнопка геолокации или ручной ввод координат
+let pick = null;
+function setPoint(lat, lon, pan) {
+  $('lat').value = (+lat).toFixed(6);
+  $('lon').value = (+lon).toFixed(6);
+  if (!pick) {
+    pick = L.marker([lat, lon], { draggable: true, title: 'Новая заявка' }).addTo(map)
+      .bindTooltip('Новая заявка здесь', { direction: 'top', offset: [-15, -12] });
+    pick.on('dragend', () => { const p = pick.getLatLng(); setPoint(p.lat, p.lng, false); });
+  } else {
+    pick.setLatLng([lat, lon]);
+  }
+  if (pan) map.setView([lat, lon], Math.max(map.getZoom(), 15));
+}
+map.on('click', e => setPoint(e.latlng.lat, e.latlng.lng, false));
+for (const id of ['lat', 'lon']) {
+  $(id).addEventListener('change', () => {
+    const lat = parseFloat($('lat').value), lon = parseFloat($('lon').value);
+    if (!isNaN(lat) && !isNaN(lon)) setPoint(lat, lon, true);
+  });
+}
 
 loadStats(); loadList();
 </script>
